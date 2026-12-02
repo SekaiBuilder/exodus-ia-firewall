@@ -199,6 +199,7 @@ Copy `.env.example` → `.env`. Key variables:
 | `EXODUS_HOST` / `EXODUS_PORT` | where Exodus listens (default `127.0.0.1:8787`) |
 | `EXODUS_POLICY_FILE` | your policy YAML |
 | `EXODUS_LOCAL_MODEL` / `EXODUS_LOCAL_BACKEND` | enable + choose the local-model backend |
+| `EXODUS_LOCAL_CACHE_SIZE` | in-memory cache of local-model decisions (SHA-256 keys, no plaintext; default 4096, `0` = off) — repeated history is not re-read |
 | `EXODUS_INSPECT` | debug log of your own traffic (full plaintext; off by default) |
 
 ---

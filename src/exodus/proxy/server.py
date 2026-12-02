@@ -26,6 +26,7 @@ from exodus.audit import log as audit
 from exodus.policy.policy import Policy
 from exodus.transform.pipeline import contextual_pass, sanitize_request_body
 from exodus.transform.pseudonymize import StreamRestorer
+from exodus.transform.sse_restore import SSERestorer
 
 from .anthropic_client import RESPONSE_DROP_HEADERS, Upstream
 
@@ -143,7 +144,13 @@ def create_app() -> FastAPI:
             if k.lower() not in RESPONSE_DROP_HEADERS and k.lower() != "content-type"
         }
 
-        restorer = None if no_restore else StreamRestorer(vault)
+        is_sse = up_resp.headers.get("content-type", "").startswith("text/event-stream")
+        if no_restore:
+            restorer = None
+        elif is_sse:
+            restorer = SSERestorer(vault)  # placeholders split across delta events
+        else:
+            restorer = StreamRestorer(vault)
         captured = bytearray() if do_inspect else None
 
         async def body_iter():

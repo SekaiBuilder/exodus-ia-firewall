@@ -18,6 +18,10 @@ REQUEST_DROP_HEADERS: frozenset[str] = frozenset({
     "host", "content-length", "connection", "keep-alive",
     "proxy-authenticate", "proxy-authorization", "te", "trailers",
     "transfer-encoding", "upgrade",
+    # The client may ask for br/zstd, which httpx cannot decode here; the restorer
+    # would then see compressed bytes and placeholders would leak back to the client.
+    # Dropping it lets httpx negotiate gzip/deflate, which it decodes.
+    "accept-encoding",
 })
 RESPONSE_DROP_HEADERS: frozenset[str] = frozenset({
     # content-encoding is dropped because we stream the decoded body (aiter_bytes)
