@@ -181,7 +181,18 @@ EXODUS_LOCAL_MODEL=on exodus serve   # downloads a small multilingual model once
 ```
 Backend is pluggable: `EXODUS_LOCAL_BACKEND=embedded` (default) or `ollama`.
 
-Example — the model strips identifiers, keeps the gist:
+By default (`EXODUS_LOCAL_MODE=entities`) the model only **points at person names**; each
+one is pseudonymized like any other detection and restored in the response, so code and
+structured data reach the provider with their exact shape:
+```
+in:  {"contact": "Nerea Pétalo de Cuarzo", "units": 7}
+out: {"contact": "⟪EXODUS:person_name:1⟫", "units": 7}
+```
+A proposed name is kept only if it occurs literally and looks like a name; single words get
+a yes/no check in context. `EXODUS_NAMES_FORWARD` (default `Claude,Codex,ChatGPT,Gemini,Copilot,Exodus`)
+lists names never masked. If the model fails mid-request, Exodus answers 503 and sends nothing.
+
+`EXODUS_LOCAL_MODE=abstract` keeps the older lossy mode: the model rewrites sensitive prose.
 ```
 in:  Patient John Smith, 47, record #55231, 12 Oak St, Madrid, has asthma.
 out: Patient has asthma.

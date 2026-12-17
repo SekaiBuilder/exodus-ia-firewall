@@ -19,11 +19,12 @@ from collections import Counter
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from exodus import attest, inspectlog
 from exodus.audit import log as audit
 from exodus.policy.policy import Policy
+from exodus.transform import entities
 from exodus.transform.pipeline import contextual_pass, sanitize_request_body
 from exodus.transform.pseudonymize import StreamRestorer
 from exodus.transform.sse_restore import SSERestorer
@@ -67,12 +68,21 @@ def _load_runtime():
     return rt
 
 
+def _local_mode() -> str:
+    """``entities`` (default, reversible names, CAM-001) or ``abstract`` (lossy rewrite)."""
+    mode = os.getenv("EXODUS_LOCAL_MODE", "entities").strip().lower() or "entities"
+    if mode not in {"entities", "abstract"}:
+        raise ValueError(f"EXODUS_LOCAL_MODE must be 'entities' or 'abstract', not {mode!r}")
+    return mode
+
+
 def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.upstream = Upstream()
         app.state.policy = _load_policy()
         app.state.local_runtime = _load_runtime()
+        app.state.local_mode = _local_mode()
         app.state.inspect = os.getenv("EXODUS_INSPECT", "").lower() in _TRUE
         if app.state.inspect:
             _log.warning(
@@ -109,7 +119,7 @@ def create_app() -> FastAPI:
         return attest.build_report(nonce, request.app.state.tls_fingerprint)
 
     @app.api_route("/{path:path}", methods=_PROXY_METHODS)
-    async def proxy(path: str, request: Request) -> StreamingResponse:
+    async def proxy(path: str, request: Request) -> Response:
         upstream: Upstream = request.app.state.upstream
         policy: Policy = request.app.state.policy
         runtime = request.app.state.local_runtime
@@ -120,14 +130,30 @@ def create_app() -> FastAPI:
         original_body = await request.body()
         body = original_body
 
-        # Optional local-model pass: abstract sensitive free-text prose.
-        if runtime is not None:
+        # Optional local-model pass.
+        names = None
+        if runtime is not None and request.app.state.local_mode == "abstract":
+            # Lossy: abstract sensitive free-text prose.
             body, statuses = await asyncio.to_thread(contextual_pass, body, runtime)
             if any(not s.startswith("forwarded") for s in statuses):
                 _log.warning("local pass: %s", dict(Counter(statuses)))
+        elif runtime is not None:
+            # Reversible: the model points at person names; the firewall masks them.
+            try:
+                names = await asyncio.to_thread(entities.extract, body, runtime)
+            except entities.LocalModelFailure as exc:
+                # INV-4: committed to local handling and it failed -> nothing leaves.
+                _log.warning("local pass failed (%s); request not forwarded", exc)
+                return JSONResponse(
+                    status_code=503,
+                    content={"type": "error", "error": {
+                        "type": "exodus_local_model_failure",
+                        "message": "Exodus: the local model failed; the request was not sent.",
+                    }},
+                )
 
         # Deterministic policy firewall (reversible), applied before egress.
-        sanitized, vault, applied = sanitize_request_body(body, policy)
+        sanitized, vault, applied = sanitize_request_body(body, policy, names)
         if applied:
             summary = dict(Counter(f"{kind}:{action}" for kind, action in applied))
             _log.warning("masked %d item(s) before upstream: %s", len(applied), summary)

@@ -100,6 +100,8 @@ def test_contextual_pass_leaves_public_text_unchanged():
 def test_proxy_applies_contextual_pass(monkeypatch):
     from exodus.proxy import server
 
+    monkeypatch.setenv("EXODUS_LOCAL_MODE", "abstract")  # CAM-001: lossy mode is opt-in
+
     monkeypatch.setattr(
         server, "_load_runtime", lambda: FakeRuntime(tier="HIGH", abstraction="adult with a condition")
     )

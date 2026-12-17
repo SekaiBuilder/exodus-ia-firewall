@@ -18,6 +18,7 @@ import json
 from exodus.classify import detectors
 from exodus.classify.sensitivity import Sensitivity
 from exodus.policy.policy import Action, Policy
+from exodus.transform import entities
 from exodus.transform.local_pass import minimize_text
 from exodus.transform.pseudonymize import Vault, apply_replacements, resolve_overlaps
 
@@ -27,8 +28,12 @@ _BLOCK_MARK = "[EXODUS-BLOCKED:{kind}]"
 # ----------------------------------------------------------------------------------
 # Pass 2 — deterministic firewall (policy-driven)
 # ----------------------------------------------------------------------------------
-def _transform(text: str, policy: Policy, vault: Vault, applied: list[tuple[str, str]]) -> str:
-    chosen = resolve_overlaps(detectors.scan(text))
+def _transform(text: str, policy: Policy, vault: Vault, applied: list[tuple[str, str]],
+               names: list[str] | None = None) -> str:
+    found = detectors.scan(text)
+    if names:
+        found += entities.detections(text, names)
+    chosen = resolve_overlaps(found)
     repls: list[tuple[int, int, str]] = []
     for d in chosen:
         action = policy.action_for_kind(d.kind)
@@ -42,18 +47,23 @@ def _transform(text: str, policy: Policy, vault: Vault, applied: list[tuple[str,
     return apply_replacements(text, repls) if repls else text
 
 
-def _walk(obj, policy: Policy, vault: Vault, applied: list[tuple[str, str]]):
+def _walk(obj, policy: Policy, vault: Vault, applied: list[tuple[str, str]], names=None):
     if isinstance(obj, str):
-        return _transform(obj, policy, vault, applied)
+        return _transform(obj, policy, vault, applied, names)
     if isinstance(obj, list):
-        return [_walk(x, policy, vault, applied) for x in obj]
+        return [_walk(x, policy, vault, applied, names) for x in obj]
     if isinstance(obj, dict):
-        return {k: _walk(v, policy, vault, applied) for k, v in obj.items()}
+        return {k: _walk(v, policy, vault, applied, names) for k, v in obj.items()}
     return obj
 
 
-def sanitize_request_body(body: bytes, policy: Policy | None = None):
-    """Return ``(sanitized_body, vault, applied)``. See module docstring."""
+def sanitize_request_body(body: bytes, policy: Policy | None = None,
+                          names: list[str] | None = None):
+    """Return ``(sanitized_body, vault, applied)``. See module docstring.
+
+    ``names`` are person names found by the local model (``transform.entities``);
+    every word-boundary occurrence in any string becomes a ``person_name`` detection.
+    """
     policy = policy or Policy.default()
     vault = Vault()
     if not body:
@@ -64,7 +74,7 @@ def sanitize_request_body(body: bytes, policy: Policy | None = None):
         return body, vault, []
 
     applied: list[tuple[str, str]] = []
-    sanitized = _walk(obj, policy, vault, applied)
+    sanitized = _walk(obj, policy, vault, applied, names)
     if not applied:
         return body, vault, []
     return json.dumps(sanitized, ensure_ascii=False).encode("utf-8"), vault, applied

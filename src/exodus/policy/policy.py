@@ -51,6 +51,8 @@ _DEFAULT_KIND_TIERS: dict[str, Sensitivity] = {
     "es_dni": Sensitivity.HIGH,
     "es_nie": Sensitivity.HIGH,
     "us_ssn": Sensitivity.HIGH,
+    # Person names found by the local model (CAM-001), pseudonymized like other PII.
+    "person_name": Sensitivity.HIGH,
     # --- Lower-sensitivity PII: detected but forwarded until you opt in ---
     "email": Sensitivity.PUBLIC,
     "ipv4": Sensitivity.PUBLIC,
