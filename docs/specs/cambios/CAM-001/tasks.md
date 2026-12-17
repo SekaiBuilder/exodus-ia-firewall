@@ -36,6 +36,12 @@ Python 3.14 (`.venv`), Ollama `qwen2.5:7b`, 2026-12-17.
   borrado después). Límite: el código generado difiere en nombres de test y un docstring
   (no determinismo del modelo, no de Exodus); una sola tarea.
 
+- Producción (2026-12-17, tras `b959aed`): Exodus del Supervisor reiniciado por launchd;
+  banco con la ruta por defecto → `~/.paradax/guard/estado.json` claude y codex `aprobado`.
+  `claude -p` (Haiku) por `127.0.0.1:8787` sobre la copia del proyecto de prueba · correcto:
+  añade `contactos()` usando las constantes, 0 `⟪EXODUS` en el archivo; el log enmascara
+  5 `person_name`, 2 `email`, 1 `anthropic_key`, 1 `credit_card` por petición.
+
 ## No ejecutado / no comprobado
 
 - Codex real a través de Exodus (solo el banco cubre `/v1/responses` y `/v1/chat/completions`).

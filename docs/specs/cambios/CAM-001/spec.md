@@ -1,6 +1,6 @@
 # CAM-001 — Nombres de persona reversibles con el modelo local
 
-Estado: verificado (evidencia en [tasks.md](tasks.md)); sin commit.
+Estado: verificado (evidencia en [tasks.md](tasks.md)); commit b959aed.
 Área: [FIR-01](../../cortafuegos.md). Contratos: INV-1, INV-3, INV-4.
 Base: commit `d606523`, 2026-12-17. Plataforma: macOS (proxy local); Ollama `qwen2.5:7b`.
 
